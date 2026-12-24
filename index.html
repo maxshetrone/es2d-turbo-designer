@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ES2D Turbo Designer - layout &amp; theme designer for Engine Simulator (ES2D Turbo Version)</title>
+<style>
+  :root {
+    --bg: #0E1012; --fg: #FFFFFF; --accent: #EF4545; --accent2: #FFFFFF;
+    --ui-bg: #0d0f12; --ui-panel: #12151a; --ui-panel2: #1b2128; --ui-border: #262f39;
+    --ui-text: #d7dee6; --ui-dim: #8b98a5; --ui-btn: #233244; --ui-btn-border: #3b526e;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--ui-bg); color: var(--ui-text);
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    padding: 12px 20px; background: var(--ui-panel); border-bottom: 1px solid var(--ui-border); }
+  header h1 { margin: 0; font-size: 17px; letter-spacing: .6px; color: #fff; }
+  header .sub { color: var(--ui-dim); font-size: 12.5px; }
+  header .sub b { color: var(--ui-text); }
+  main { display: flex; height: calc(100vh - 49px); min-height: 420px; }
+  #sidebar { width: 338px; min-width: 300px; overflow-y: auto; padding: 10px 14px 40px;
+    background: var(--ui-panel); border-right: 1px solid var(--ui-border); }
+  h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.1px;
+    color: var(--ui-dim); margin: 16px 0 6px; border-bottom: 1px solid var(--ui-border);
+    padding-bottom: 5px; }
+  .erow { display: flex; align-items: center; gap: 6px; padding: 3px 5px; border-radius: 4px;
+    cursor: pointer; }
+  .erow:hover { background: var(--ui-panel2); }
+  .erow.sel { background: #22344a; }
+  .erow.hidden .lbl { opacity: .4; text-decoration: line-through; }
+  .erow .eye { width: 20px; flex: none; text-align: center; border: 0; background: none;
+    color: var(--ui-dim); cursor: pointer; font-size: 12px; padding: 0; border-radius: 3px; }
+  .erow .eye:hover { background: #2b3644; color: #fff; }
+  .erow .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: transparent; }
+  .erow.moved .dot { background: var(--accent); }
+  .erow .lbl { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .erow code { color: var(--ui-dim); font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; }
+  .erow.sub { padding-left: 16px; }
+  .grp { font-size: 11px; font-weight: 600; color: #aebccb; margin: 9px 0 2px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+  .row span { width: 86px; color: var(--ui-dim); flex: none; }
+  input[type=text], select { flex: 1; min-width: 0; background: #0f1318; color: var(--ui-text);
+    border: 1px solid var(--ui-border); border-radius: 4px; padding: 4px 6px; font-size: 12.5px; }
+  .colorgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin: 6px 0 8px; }
+  .crow { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ui-dim); }
+  .crow input[type=color] { width: 26px; height: 20px; padding: 0; border: 1px solid var(--ui-border);
+    background: none; border-radius: 3px; cursor: pointer; }
+  .btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .btn { background: var(--ui-btn); border: 1px solid var(--ui-btn-border); color: #e7eef6;
+    padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+  .btn:hover { filter: brightness(1.2); }
+  .btn.primary { background: #2c4c70; }
+  .btn code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+  .help ol { margin: 4px 0; padding-left: 18px; line-height: 1.55; color: var(--ui-dim); }
+  .help p { color: var(--ui-dim); line-height: 1.5; }
+  code { font-family: ui-monospace, Consolas, monospace; }
+  kbd { background: #1c2430; border: 1px solid var(--ui-border); border-radius: 3px;
+    padding: 0 4px; font-size: 11px; color: var(--ui-text); }
+  #stagewrap { flex: 1; overflow: auto; padding: 16px 20px; display: flex;
+    flex-direction: column; gap: 8px; min-width: 0; }
+  #stage { position: relative; width: 100%; max-width: 1280px; aspect-ratio: 16 / 9;
+    background: var(--bg); box-shadow: 0 0 0 1px var(--ui-border), 0 10px 40px rgba(0,0,0,.55);
+    user-select: none; touch-action: none; overflow: hidden; flex: none; }
+  .box { position: absolute; border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent);
+    background: color-mix(in srgb, var(--fg) 7%, transparent);
+    color: color-mix(in srgb, var(--fg) 88%, transparent);
+    border-radius: 3px; padding: 2px 4px; overflow: hidden; cursor: move;
+    font-size: 10px; line-height: 1.15; white-space: nowrap; }
+  .box.container { border-style: dashed; background: color-mix(in srgb, var(--fg) 3%, transparent); }
+  .box .bl { display: block; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+    overflow: hidden; text-overflow: ellipsis; }
+  .box .bi { display: block; font-size: 9px; opacity: .6; font-family: ui-monospace, Consolas, monospace;
+    overflow: hidden; text-overflow: ellipsis; }
+  .box.selected { outline: 2px solid var(--accent); outline-offset: -1px; z-index: 9999; }
+  .handle { position: absolute; width: 10px; height: 10px; background: var(--accent);
+    border: 1px solid #fff; display: none; border-radius: 2px; }
+  .box.selected .handle { display: block; }
+  .h-nw { left: 0; top: 0; transform: translate(-50%,-50%); cursor: nwse-resize; }
+  .h-n  { left: 50%; top: 0; transform: translate(-50%,-50%); cursor: ns-resize; }
+  .h-ne { left: 100%; top: 0; transform: translate(-50%,-50%); cursor: nesw-resize; }
+  .h-e  { left: 100%; top: 50%; transform: translate(-50%,-50%); cursor: ew-resize; }
+  .h-se { left: 100%; top: 100%; transform: translate(-50%,-50%); cursor: nwse-resize; }
+  .h-s  { left: 50%; top: 100%; transform: translate(-50%,-50%); cursor: ns-resize; }
+  .h-sw { left: 0; top: 100%; transform: translate(-50%,-50%); cursor: nesw-resize; }
+  .h-w  { left: 0; top: 50%; transform: translate(-50%,-50%); cursor: ew-resize; }
+  .stagehint { color: var(--ui-dim); font-size: 12px; }
+  .stagehint code { color: var(--ui-text); }
+  @media (max-width: 900px) {
+    main { flex-direction: column; height: auto; }
+    #sidebar { width: 100%; border-right: 0; border-bottom: 1px solid var(--ui-border); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>ES2D TURBO DESIGNER</h1>
+  <div class="sub">Layout &amp; theme designer for <b>Engine Simulator &mdash; ES2D Turbo Version</b> (v1.6.0+) &middot; offline, single page, nothing is uploaded</div>
+</header>
+<main>
+  <aside id="sidebar">
+    <h2>Elements <span id="listmeta" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
+    <div id="list"></div>
+    <h2>Theme preview &amp; .mr export</h2>
+    <label class="row"><span>Preset</span><select id="themePreset"></select></label>
+    <div id="colors" class="colorgrid"></div>
+    <label class="row"><span>File name</span><input type="text" id="themeName" value="my_theme" spellcheck="false"></label>
+    <div class="btnrow">
+      <button class="btn primary" id="btnTheme">Download <code id="themeFileName">my_theme.mr</code></button>
+    </div>
+    <h2>Layout file</h2>
+    <label class="row"><span>File name</span><input type="text" id="layoutName" value="my_layout" spellcheck="false"></label>
+    <div class="btnrow">
+      <button class="btn primary" id="btnLayout">Download <code id="layoutFileName">my_layout.layout</code></button>
+      <button class="btn" id="btnImport">Import .layout</button>
+      <input type="file" id="fileImport" accept=".layout,text/plain" hidden>
+      <button class="btn" id="btnReset">Reset</button>
+    </div>
+    <div class="help">
+      <h2>How to install</h2>
+      <ol>
+        <li>Download the <code>.layout</code> file and drop it into <code>assets/layouts/</code> in the game folder, then press <kbd>F5</kbd> to cycle layouts (custom layouts come after the built-in presets).</li>
+        <li>Download the theme <code>.mr</code> and drop it into <code>assets/themes/</code>, then press <kbd>F4</kbd> to cycle themes.</li>
+      </ol>
+      <p>Drag a box to move it, drag the square handles to resize it, click the eye to hide it. Hold <kbd>Alt</kbd> while dragging for free movement (no 5&nbsp;px snapping); arrow keys nudge the selected element (<kbd>Shift</kbd> = 20&nbsp;px). Custom layouts build on the game's Default preset, so anything you leave untouched stays where the default dash puts it.</p>
+      <p>Moving a cluster (dashed box) moves its gauges along with it; anything you position yourself stays put.</p>
+    </div>
+  </aside>
+  <section id="stagewrap">
+    <div id="stage"></div>
+    <div class="stagehint" id="stagehint">1920 &times; 1080 design canvas &middot; exported rects are window fractions (x, y from the bottom-left).</div>
+  </section>
+</main>
+<script>
+'use strict';
+
+// ---------------------------------------------------------------------------
+// Dashboard elements. Rects are fractions of the window: [x, y, w, h] with y
+// measured from the bottom-left - exactly the .layout file format. The
+// defaults mirror the game's Default preset plus the clusters' internal
+// layouts (ES2D Turbo Version v1.6.0).
+// ---------------------------------------------------------------------------
+
+const W = 1920, H = 1080, MIN_PX = 24, SNAP_PX = 5;
+
+const ELEMENTS = [
+  // Blocks (the clusters the built-in layout presets place)
+  { id: 'engine_view',   lbl: 'Engine view',  grp: 'Blocks (clusters)', block: true, rect: [1/3, 0.5, 1/3, 0.5] },
+  { id: 'right_cluster', lbl: 'Right cluster', grp: 'Blocks (clusters)', block: true, rect: [2/3, 0, 1/3, 1] },
+  { id: 'osc_cluster',   lbl: 'Oscilloscope', grp: 'Blocks (clusters)', block: true, rect: [1/3, 0, 1/3, 0.5] },
+  { id: 'perf_cluster',  lbl: 'Performance',  grp: 'Blocks (clusters)', block: true, rect: [0, 1/3, 1/3, 1/3] },
+  { id: 'load_cluster',  lbl: 'Load sim',     grp: 'Blocks (clusters)', block: true, rect: [0, 0, 1/3, 1/3] },
+  { id: 'mixer_cluster', lbl: 'Mixer',        grp: 'Blocks (clusters)', block: true, rect: [0, 2/3, 1/3, 1/9] },
+  { id: 'info_cluster',  lbl: 'Info',         grp: 'Blocks (clusters)', block: true, rect: [0, 7/9, 1/3, 2/9] },
+
+  // Right gauge cluster
+  { id: 'tach',         lbl: 'Tachometer',       grp: 'Right cluster', parent: 'right_cluster', rect: [2/3, 0.75, 1/6, 0.25] },
+  { id: 'speed',        lbl: 'Speedometer',      grp: 'Right cluster', parent: 'right_cluster', rect: [2/3, 0.5, 1/6, 0.25] },
+  { id: 'ignition',     lbl: 'Ignition (firing order)', grp: 'Right cluster', parent: 'right_cluster', rect: [5/6, 0.83, 1/6, 0.17] },
+  { id: 'throttle',     lbl: 'Throttle',         grp: 'Right cluster', parent: 'right_cluster', rect: [2/3, 0.25, 1/6, 0.25] },
+  { id: 'afr',          lbl: 'AFR',              grp: 'Right cluster', parent: 'right_cluster', rect: [2/3, 0, 1/12, 0.25] },
+  { id: 'fuel',         lbl: 'Fuel flow',        grp: 'Right cluster', parent: 'right_cluster', rect: [0.75, 0, 1/12, 0.25] },
+  { id: 'manifold',     lbl: 'Manifold pressure', grp: 'Right cluster', parent: 'right_cluster', rect: [5/6, 0.375, 1/6, 0.125] },
+  { id: 'boost',        lbl: 'Boost',            grp: 'Right cluster', parent: 'right_cluster', rect: [5/6, 0.25, 1/6, 0.125] },
+  { id: 'air_scfm',     lbl: 'Air flow (SCFM)',  grp: 'Right cluster', parent: 'right_cluster', rect: [5/6, 0.125, 1/6, 0.125] },
+  { id: 'vol_eff',      lbl: 'Volumetric eff.',  grp: 'Right cluster', parent: 'right_cluster', rect: [5/6, 0, 1/6, 0.125] },
+  { id: 'egt',          lbl: 'EGT',              grp: 'Right cluster', parent: 'right_cluster', rect: [5/6, 0.665, 1/12, 0.165] },
+  { id: 'backpressure', lbl: 'Backpressure',     grp: 'Right cluster', parent: 'right_cluster', rect: [11/12, 0.665, 1/12, 0.165] },
+  { id: 'nitrous',      lbl: 'Nitrous bottle',   grp: 'Right cluster', parent: 'right_cluster', rect: [5/6, 0.5, 1/6, 0.165] },
+
+  // Performance cluster
+  { id: 'perf_fps',        lbl: 'FPS',        grp: 'Performance cluster', parent: 'perf_cluster', rect: [0, 0.5, 1/9, 1/6] },
+  { id: 'perf_rt_dt',      lbl: 'RT / DT',    grp: 'Performance cluster', parent: 'perf_cluster', rect: [1/9, 0.5, 1/9, 1/6] },
+  { id: 'perf_inv_speed',  lbl: '1 / SPEED',  grp: 'Performance cluster', parent: 'perf_cluster', rect: [2/9, 0.5, 1/9, 1/6] },
+  { id: 'perf_latency',    lbl: 'Latency',    grp: 'Performance cluster', parent: 'perf_cluster', rect: [0, 1/3, 1/9, 1/6] },
+  { id: 'perf_in_buffer',  lbl: 'In buffer',  grp: 'Performance cluster', parent: 'perf_cluster', rect: [1/9, 1/3, 1/9, 1/6] },
+  { id: 'perf_frequency',  lbl: 'Frequency',  grp: 'Performance cluster', parent: 'perf_cluster', rect: [2/9, 1/3, 1/9, 1/6] },
+
+  // Load simulation cluster
+  { id: 'load_indicators', lbl: 'Status lamps', grp: 'Load sim cluster', parent: 'load_cluster', rect: [0, 1/6, 1/9, 1/6] },
+  { id: 'load_clutch',     lbl: 'Clutch',       grp: 'Load sim cluster', parent: 'load_cluster', rect: [1/9, 1/6, 1/9, 1/6] },
+  { id: 'load_gear',       lbl: 'Gear',         grp: 'Load sim cluster', parent: 'load_cluster', rect: [2/9, 1/6, 1/9, 1/6] },
+  { id: 'load_dyno_speed', lbl: 'Dyno speed',   grp: 'Load sim cluster', parent: 'load_cluster', rect: [0, 0, 1/9, 1/6] },
+  { id: 'load_torque',     lbl: 'Torque',       grp: 'Load sim cluster', parent: 'load_cluster', rect: [1/9, 0, 1/9, 1/6] },
+  { id: 'load_power',      lbl: 'Power',        grp: 'Load sim cluster', parent: 'load_cluster', rect: [2/9, 0, 1/9, 1/6] },
+
+  // Mixer cluster
+  { id: 'mixer_vol',      lbl: 'Vol.',   grp: 'Mixer cluster', parent: 'mixer_cluster', rect: [0, 2/3, 1/18, 1/9] },
+  { id: 'mixer_conv',     lbl: 'Conv.',  grp: 'Mixer cluster', parent: 'mixer_cluster', rect: [1/18, 2/3, 1/18, 1/9] },
+  { id: 'mixer_hf_gain',  lbl: '+HF',    grp: 'Mixer cluster', parent: 'mixer_cluster', rect: [2/18, 2/3, 1/18, 1/9] },
+  { id: 'mixer_lf_noise', lbl: '~ LF',   grp: 'Mixer cluster', parent: 'mixer_cluster', rect: [3/18, 2/3, 1/18, 1/9] },
+  { id: 'mixer_hf_noise', lbl: '~ HF',   grp: 'Mixer cluster', parent: 'mixer_cluster', rect: [4/18, 2/3, 1/18, 1/9] },
+  { id: 'mixer_level',    lbl: 'Lvl.',   grp: 'Mixer cluster', parent: 'mixer_cluster', rect: [5/18, 2/3, 1/18, 1/9] }
+];
+
+// --- state ------------------------------------------------------------------
+const state = {};   // id -> { rect: [x, y, w, h], hidden, moved }
+const byId = {};
+for (const el of ELEMENTS) {
+  byId[el.id] = el;
+  state[el.id] = { rect: el.rect.slice(), hidden: false, moved: false };
+}
+
+let selected = null;
+const $ = (s) => document.querySelector(s);
+
+function childrenOf(id) { return ELEMENTS.filter(e => e.parent === id).map(e => e.id); }
+function effectiveHidden(id) {
+  if (state[id].hidden) return true;
+  const p = byId[id].parent;
+  return p ? state[p].hidden : false;
+}
+function resetState() {
+  for (const el of ELEMENTS) {
+    state[el.id].rect = el.rect.slice();
+    state[el.id].hidden = false;
+    state[el.id].moved = false;
+  }
+}
+
+// --- theme palettes (mirror the game's built-in themes) -----------------------
+const COLOR_KEYS = ['background', 'foreground', 'shadow', 'highlight1', 'highlight2',
+  'pink', 'red', 'orange', 'yellow', 'blue', 'green'];
+
+const PALETTES = {
+  'Default (game)': { background: '#0E1012', foreground: '#FFFFFF', shadow: '#0E1012',
+    highlight1: '#EF4545', highlight2: '#FFFFFF', pink: '#F394BE', red: '#EE4445',
+    orange: '#F4802A', yellow: '#FDBD2E', blue: '#77CEE0', green: '#BDD869' },
+  'Amateur': { background: '#000000', foreground: '#FFFFFF', shadow: '#000000',
+    highlight1: '#FF0000', highlight2: '#FFFFFF', pink: '#FF00FF', red: '#FF0000',
+    orange: '#FF8000', yellow: '#FFFF00', blue: '#0000FF', green: '#00FF00' },
+  'Bubble Gum': { background: '#F394BE', foreground: '#FFFFFF', shadow: '#F394BE',
+    highlight1: '#FDEAF2', highlight2: '#FFFFFF', pink: '#FAD4E5', red: '#F5A9CB',
+    orange: '#FFD086', yellow: '#FFD0C3', blue: '#CFD2DC', green: '#D7F7D2' },
+  'Minimalistic': { background: '#000000', foreground: '#FFFFFF', shadow: '#000000',
+    highlight1: '#FFFFFF', highlight2: '#FFFFFF', pink: '#FFFFFF', red: '#FFFFFF',
+    orange: '#FFFFFF', yellow: '#FFFFFF', blue: '#FFFFFF', green: '#FFFFFF' },
+  'Night Vision': { background: '#000000', foreground: '#4DFF68', shadow: '#000000',
+    highlight1: '#4DFF68', highlight2: '#4DFF68', pink: '#4DFF68', red: '#4DFF68',
+    orange: '#4DFF68', yellow: '#4DFF68', blue: '#4DFF68', green: '#4DFF68' },
+  'Paper': { background: '#F8F2F0', foreground: '#63AAFF', shadow: '#F8F2F0',
+    highlight1: '#63AAFF', highlight2: '#63AAFF', pink: '#63AAFF', red: '#63AAFF',
+    orange: '#63AAFF', yellow: '#63AAFF', blue: '#63AAFF', green: '#63AAFF' }
+};
+
+const theme = Object.assign({}, PALETTES['Default (game)']);
+
+// --- build the stage boxes and the sidebar list ------------------------------
+const stage = $('#stage');
+const listEl = $('#list');
+const boxes = {};
+const rows = {};
+const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+
+for (const el of ELEMENTS) {
+  const b = document.createElement('div');
+  b.className = 'box' + (el.block ? ' container' : '');
+  b.dataset.id = el.id;
+  const bl = document.createElement('span'); bl.className = 'bl'; bl.textContent = el.lbl;
+  const bi = document.createElement('span'); bi.className = 'bi'; bi.textContent = el.id;
+  b.appendChild(bl); b.appendChild(bi);
+  for (const h of HANDLES) {
+    const hs = document.createElement('span');
+    hs.className = 'handle h-' + h; hs.dataset.h = h;
+    b.appendChild(hs);
+  }
+  stage.appendChild(b);
+  boxes[el.id] = b;
+}
+
+let lastGrp = null;
+for (const el of ELEMENTS) {
+  if (el.grp !== lastGrp) {
+    lastGrp = el.grp;
+    const g = document.createElement('div');
+    g.className = 'grp'; g.textContent = el.grp;
+    listEl.appendChild(g);
+  }
+  const r = document.createElement('div');
+  r.className = 'erow' + (el.parent ? ' sub' : '');
+  r.dataset.id = el.id;
+  const eye = document.createElement('button'); eye.className = 'eye'; eye.type = 'button';
+  eye.title = 'Show / hide this element';
+  const dot = document.createElement('span'); dot.className = 'dot';
+  dot.title = 'Moved from its default position';
+  const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = el.lbl;
+  const code = document.createElement('code'); code.textContent = el.id;
+  r.appendChild(eye); r.appendChild(dot); r.appendChild(lbl); r.appendChild(code);
+  listEl.appendChild(r);
+  rows[el.id] = r;
+}
+
+listEl.addEventListener('click', (e) => {
+  const row = e.target.closest('.erow');
+  if (!row) return;
+  const id = row.dataset.id;
+  if (e.target.classList.contains('eye')) {
+    state[id].hidden = !state[id].hidden;
+    render();
+    return;
+  }
+  selected = (selected === id) ? null : id;
+  render();
+});
+
+function render() {
+  for (const el of ELEMENTS) {
+    const s = state[el.id], b = boxes[el.id];
+    b.style.left = (s.rect[0] * 100) + '%';
+    b.style.top = ((1 - s.rect[1] - s.rect[3]) * 100) + '%';
+    b.style.width = (s.rect[2] * 100) + '%';
+    b.style.height = (s.rect[3] * 100) + '%';
+    b.style.display = effectiveHidden(el.id) ? 'none' : '';
+    b.classList.toggle('selected', selected === el.id);
+
+    const r = rows[el.id];
+    r.classList.toggle('sel', selected === el.id);
+    r.classList.toggle('hidden', s.hidden);
+    r.classList.toggle('moved', s.moved);
+    r.querySelector('.eye').textContent = s.hidden ? '\u25CB' : '\u25C9';
+  }
+
+  const hint = $('#stagehint');
+  if (selected) {
+    const r = state[selected].rect;
+    hint.innerHTML = 'Selected <code>' + selected + '</code> &middot; <code>element '
+      + selected + ' ' + r.map(v => v.toFixed(4)).join(' ') + '</code>'
+      + (state[selected].moved ? ' (moved)' : ' (default position)');
+  } else {
+    hint.textContent = '1920 \u00D7 1080 design canvas \u00B7 exported rects are window fractions (x, y from the bottom-left).';
+  }
+  $('#listmeta').textContent = ELEMENTS.filter(e => state[e.id].hidden).length
+    + ' hidden \u00B7 ' + ELEMENTS.filter(e => state[e.id].moved).length + ' moved';
+}
+
+// --- theme panel ---------------------------------------------------------------
+function applyThemePreview() {
+  const root = document.documentElement.style;
+  root.setProperty('--bg', theme.background);
+  root.setProperty('--fg', theme.foreground);
+  root.setProperty('--accent', theme.highlight1);
+  root.setProperty('--accent2', theme.highlight2);
+}
+
+const presetSel = $('#themePreset');
+for (const name of Object.keys(PALETTES)) {
+  const o = document.createElement('option');
+  o.value = name; o.textContent = name;
+  presetSel.appendChild(o);
+}
+
+const colorInputs = {};
+const colorsEl = $('#colors');
+for (const key of COLOR_KEYS) {
+  const lab = document.createElement('label');
+  lab.className = 'crow';
+  const inp = document.createElement('input');
+  inp.type = 'color';
+  inp.value = theme[key];
+  const txt = document.createElement('span');
+  txt.textContent = key;
+  lab.appendChild(inp); lab.appendChild(txt);
+  colorsEl.appendChild(lab);
+  inp.addEventListener('input', () => { theme[key] = inp.value; applyThemePreview(); });
+  colorInputs[key] = inp;
+}
+
+presetSel.addEventListener('change', () => {
+  const p = PALETTES[presetSel.value];
+  if (!p) return;
+  Object.assign(theme, p);
+  for (const k of COLOR_KEYS) colorInputs[k].value = theme[k];
+  applyThemePreview();
+});
+
+// --- drag & resize (pointer events, works with mouse and touch) ---------------
+let drag = null;
+
+function toPx(rect) {   // fractions -> top-left px
+  return { x: rect[0] * W, y: (1 - rect[1] - rect[3]) * H, w: rect[2] * W, h: rect[3] * H };
+}
+function toFrac(p) {    // top-left px -> fractions
+  return [p.x / W, 1 - (p.y + p.h) / H, p.w / W, p.h / H];
+}
+
+stage.addEventListener('pointerdown', (e) => {
+  const handleEl = e.target.closest('.handle');
+  const box = e.target.closest('.box');
+  if (!box) { selected = null; render(); return; }
+
+  const id = box.dataset.id;
+  selected = id;
+  render();
+
+  const sr = stage.getBoundingClientRect();
+  drag = {
+    id,
+    mode: handleEl ? 'resize' : 'move',
+    handle: handleEl ? handleEl.dataset.h : null,
+    px: e.clientX, py: e.clientY,
+    sw: sr.width, sh: sr.height,
+    startPx: toPx(state[id].rect),
+    kids: childrenOf(id).filter(c => !state[c].moved && !state[c].hidden)
+      .map(c => ({ id: c, px: toPx(state[c].rect) }))
+  };
+
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', onDragEnd, { once: true });
+  e.preventDefault();
+});
+
+function onDragMove(e) {
+  if (!drag) return;
+  const free = e.altKey;
+  const dx = (e.clientX - drag.px) * (W / drag.sw);
+  const dy = (e.clientY - drag.py) * (H / drag.sh);
+  const s = drag.startPx;
+  let x = s.x, y = s.y, w = s.w, h = s.h;
+
+  if (drag.mode === 'move') {
+    x += dx; y += dy;
+    if (!free) { x = Math.round(x / SNAP_PX) * SNAP_PX; y = Math.round(y / SNAP_PX) * SNAP_PX; }
+    x = Math.max(0, Math.min(W - w, x));
+    y = Math.max(0, Math.min(H - h, y));
+  } else {
+    const hd = drag.handle;
+    if (hd.includes('w')) { x += dx; w -= dx; }
+    if (hd.includes('e')) { w += dx; }
+    if (hd.includes('n')) { y += dy; h -= dy; }
+    if (hd.includes('s')) { h += dy; }
+
+    if (!free) {
+      let l = x, t = y, r = x + w, b = y + h;
+      if (hd.includes('w')) l = Math.round(l / SNAP_PX) * SNAP_PX;
+      if (hd.includes('e')) r = Math.round(r / SNAP_PX) * SNAP_PX;
+      if (hd.includes('n')) t = Math.round(t / SNAP_PX) * SNAP_PX;
+      if (hd.includes('s')) b = Math.round(b / SNAP_PX) * SNAP_PX;
+      x = l; y = t; w = r - l; h = b - t;
+    }
+
+    if (w < MIN_PX) { if (hd.includes('w')) x = s.x + s.w - MIN_PX; w = MIN_PX; }
+    if (h < MIN_PX) { if (hd.includes('n')) y = s.y + s.h - MIN_PX; h = MIN_PX; }
+
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > W) w = W - x;
+    if (y + h > H) h = H - y;
+    if (w < MIN_PX) w = MIN_PX;
+    if (h < MIN_PX) h = MIN_PX;
+  }
+
+  state[drag.id].rect = toFrac({ x, y, w, h });
+  state[drag.id].moved = true;
+
+  // gauges inside a cluster follow the cluster (proportionally) unless the
+  // gauge was positioned on its own
+  for (const k of drag.kids) {
+    const relX = (k.px.x - s.x) / s.w, relY = (k.px.y - s.y) / s.h;
+    const relW = k.px.w / s.w, relH = k.px.h / s.h;
+    state[k.id].rect = toFrac({
+      x: x + relX * w, y: y + relY * h, w: relW * w, h: relH * h
+    });
+  }
+
+  render();
+}
+
+function onDragEnd() {
+  drag = null;
+  window.removeEventListener('pointermove', onDragMove);
+}
+
+// Arrow keys nudge the selected element (Shift = 20 px steps).
+window.addEventListener('keydown', (e) => {
+  if (!selected || drag) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+  const step = e.shiftKey ? 20 : SNAP_PX;
+  let dx = 0, dy = 0;
+  if (e.key === 'ArrowLeft') dx = -step;
+  else if (e.key === 'ArrowRight') dx = step;
+  else if (e.key === 'ArrowUp') dy = -step;
+  else if (e.key === 'ArrowDown') dy = step;
+  else return;
+  e.preventDefault();
+
+  const id = selected;
+  const s = toPx(state[id].rect);
+  const nx = Math.max(0, Math.min(W - s.w, s.x + dx));
+  const ny = Math.max(0, Math.min(H - s.h, s.y + dy));
+  const ddx = nx - s.x, ddy = ny - s.y;
+
+  state[id].rect = toFrac({ x: nx, y: ny, w: s.w, h: s.h });
+  state[id].moved = true;
+  for (const c of childrenOf(id)) {
+    if (state[c].moved || state[c].hidden) continue;
+    const cs = toPx(state[c].rect);
+    state[c].rect = toFrac({ x: cs.x + ddx, y: cs.y + ddy, w: cs.w, h: cs.h });
+  }
+  render();
+});
+
+// --- export: .layout file ------------------------------------------------------
+const layoutNameInput = $('#layoutName');
+const themeNameInput = $('#themeName');
+
+function sanitizeName(s, fallback) {
+  s = String(s || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!s) s = fallback;
+  if (/^[0-9]/.test(s)) s = 't_' + s;
+  return s;
+}
+
+function layoutFileName() { return sanitizeName(layoutNameInput.value, 'my_layout') + '.layout'; }
+function themeFileName() { return sanitizeName(themeNameInput.value, 'my_theme') + '.mr'; }
+
+function refreshFileNames() {
+  $('#layoutFileName').textContent = layoutFileName();
+  $('#themeFileName').textContent = themeFileName();
+}
+layoutNameInput.addEventListener('input', refreshFileNames);
+themeNameInput.addEventListener('input', refreshFileNames);
+
+function buildLayoutFile() {
+  const name = sanitizeName(layoutNameInput.value, 'my_layout');
+  const lines = [];
+  lines.push('# ES2D Turbo Version layout - ' + name);
+  lines.push('# Made with ES2D Turbo Designer.');
+  lines.push('# Drop into assets/layouts/ and press [F5] in the game.');
+  lines.push('#   element <id> <x> <y> <w> <h>   window fractions, origin bottom-left');
+  lines.push('#   hide <id>');
+  lines.push('# Anything not listed stays where the game default preset puts it.');
+  lines.push('');
+
+  const hiddenList = ELEMENTS.filter(e => state[e.id].hidden);
+  if (hiddenList.length) {
+    lines.push('# hidden elements');
+    for (const el of hiddenList) lines.push('hide ' + el.id);
+    lines.push('');
+  }
+  const movedList = ELEMENTS.filter(e => state[e.id].moved);
+  if (movedList.length) {
+    lines.push('# moved / resized elements');
+    for (const el of movedList) {
+      const r = state[el.id].rect;
+      lines.push('element ' + el.id + ' ' + r.map(v => v.toFixed(4)).join(' '));
+    }
+    lines.push('');
+  }
+  return lines.join('\n') + '\n';
+}
+
+function download(name, text) {
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+$('#btnLayout').addEventListener('click', () => {
+  download(layoutFileName(), buildLayoutFile());
+});
+
+$('#btnReset').addEventListener('click', () => {
+  resetState();
+  selected = null;
+  render();
+});
+
+// --- import: .layout file ------------------------------------------------------
+$('#btnImport').addEventListener('click', () => $('#fileImport').click());
+$('#fileImport').addEventListener('change', () => {
+  const f = $('#fileImport').files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    applyLayoutText(String(reader.result || ''));
+    $('#fileImport').value = '';
+  };
+  reader.readAsText(f);
+});
+
+// Re-position the gauges of a cluster that was moved as a whole (the file
+// only lists the cluster; in the game its gauges follow it proportionally).
+function reflowChildren(clusterId, oldRect, newRect) {
+  for (const c of childrenOf(clusterId)) {
+    const s = state[c];
+    if (s.moved || s.hidden) continue;
+    const rx = (s.rect[0] - oldRect[0]) / oldRect[2];
+    const ry = (s.rect[1] - oldRect[1]) / oldRect[3];
+    const rw = s.rect[2] / oldRect[2];
+    const rh = s.rect[3] / oldRect[3];
+    s.rect = [newRect[0] + rx * newRect[2], newRect[1] + ry * newRect[3],
+              rw * newRect[2], rh * newRect[3]];
+  }
+}
+
+function applyLayoutText(text) {
+  resetState();
+  for (let line of text.split(/\r?\n/)) {
+    const hash = line.indexOf('#');
+    if (hash >= 0) line = line.slice(0, hash);
+    const t = line.trim().split(/\s+/);
+    if (!t[0]) continue;
+
+    if (t[0] === 'element' && t.length >= 6) {
+      const el = byId[t[1]];
+      if (!el) continue;
+      const nums = t.slice(2, 6).map(Number);
+      if (nums.some(isNaN)) continue;
+      state[el.id].rect = nums;
+      state[el.id].moved = true;
+    } else if ((t[0] === 'hide' || t[0] === 'show') && t.length >= 2) {
+      const el = byId[t[1]];
+      if (!el) continue;
+      state[el.id].hidden = (t[0] === 'hide');
+    }
+  }
+  // Clusters that moved as a whole drag their (unpositioned) gauges along.
+  for (const el of ELEMENTS) {
+    if (el.block && state[el.id].moved) {
+      reflowChildren(el.id, el.rect, state[el.id].rect);
+    }
+  }
+  selected = null;
+  render();
+}
+
+// --- export: theme .mr file ------------------------------------------------------
+function buildThemeFile() {
+  const n = sanitizeName(themeNameInput.value, 'my_theme');
+  const nodeName = 'use_' + (n.endsWith('_theme') ? n : n + '_theme');
+  const hex = (k) => '0x' + theme[k].slice(1).toUpperCase();
+  return [
+    'import "engine_sim.mr"',
+    '',
+    'unit_names units()',
+    'public node ' + nodeName + ' {',
+    '    input start_fullscreen: false;',
+    '    input speed_units: units.mph;',
+    '    input pressure_units: units.inHg;',
+    '    input torque_units: units.lb_ft;',
+    '    input power_units: units.hp;',
+    '',
+    '    set_application_settings(',
+    '        start_fullscreen: start_fullscreen,',
+    '        speed_units: speed_units,',
+    '        pressure_units: pressure_units,',
+    '        torque_units: torque_units,',
+    '        power_units: power_units,',
+    '',
+    '        // ' + n + ' theme (made with ES2D Turbo Designer)',
+    '        color_background: ' + hex('background') + ',',
+    '        color_foreground: ' + hex('foreground') + ',',
+    '        color_shadow: ' + hex('shadow') + ',',
+    '        color_highlight1: ' + hex('highlight1') + ',',
+    '        color_highlight2: ' + hex('highlight2') + ',',
+    '        color_pink: ' + hex('pink') + ',',
+    '        color_red: ' + hex('red') + ',',
+    '        color_orange: ' + hex('orange') + ',',
+    '        color_yellow: ' + hex('yellow') + ',',
+    '        color_blue: ' + hex('blue') + ',',
+    '        color_green: ' + hex('green'),
+    '    )',
+    '}',
+    ''
+  ].join('\n');
+}
+
+$('#btnTheme').addEventListener('click', () => {
+  download(themeFileName(), buildThemeFile());
+});
+
+// --- go -------------------------------------------------------------------------
+refreshFileNames();
+applyThemePreview();
+render();
+</script>
+</body>
+</html>
