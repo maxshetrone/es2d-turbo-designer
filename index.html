@@ -87,6 +87,14 @@
   .h-w  { left: 0; top: 50%; transform: translate(-50%,-50%); cursor: ew-resize; }
   .stagehint { color: var(--ui-dim); font-size: 12px; }
   .stagehint code { color: var(--ui-text); }
+  .guide { position: absolute; background: #ff4dd2; pointer-events: none; z-index: 9998; opacity: .9; }
+  .guide.v { width: 1px; top: 0; bottom: 0; }
+  .guide.h { height: 1px; left: 0; right: 0; }
+  .erow .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; display: none;
+    border: 1px solid rgba(255,255,255,.45); }
+  .erow.accented .sw { display: block; }
+  input[type=checkbox] { accent-color: #3b82d8; width: 15px; height: 15px; flex: none; }
+  .row .hintmini { width: auto; color: var(--ui-dim); font-size: 11px; }
   @media (max-width: 900px) {
     main { flex-direction: column; height: auto; }
     #sidebar { width: 100%; border-right: 0; border-bottom: 1px solid var(--ui-border); }
@@ -102,6 +110,17 @@
   <aside id="sidebar">
     <h2>Elements <span id="listmeta" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
     <div id="list"></div>
+    <h2>Selected <span id="selname" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
+    <label class="row"><span>Accent colour</span>
+      <input type="checkbox" id="accentOn" title="Use a custom accent colour for the selected element(s)">
+      <input type="color" id="accentColor" value="#FF8800">
+      <span style="width:auto;font-size:11px">(inherit)</span>
+    </label>
+    <div class="btnrow">
+      <button class="btn" id="btnResetSel">Reset selected</button>
+      <button class="btn" id="btnUndo" title="Ctrl+Z">Undo</button>
+      <button class="btn" id="btnRedo" title="Ctrl+Y">Redo</button>
+    </div>
     <h2>Theme preview &amp; .mr export</h2>
     <label class="row"><span>Preset</span><select id="themePreset"></select></label>
     <div id="colors" class="colorgrid"></div>
@@ -113,6 +132,7 @@
     <label class="row"><span>File name</span><input type="text" id="layoutName" value="my_layout" spellcheck="false"></label>
     <div class="btnrow">
       <button class="btn primary" id="btnLayout">Download <code id="layoutFileName">my_layout.layout</code></button>
+      <button class="btn" id="btnThumb">Download preview <code id="thumbFileName">my_layout.png</code></button>
       <button class="btn" id="btnImport">Import .layout</button>
       <input type="file" id="fileImport" accept=".layout,text/plain" hidden>
       <button class="btn" id="btnReset">Reset</button>
@@ -120,10 +140,12 @@
     <div class="help">
       <h2>How to install</h2>
       <ol>
-        <li>Download the <code>.layout</code> file and drop it into <code>assets/layouts/</code> in the game folder, then press <kbd>F5</kbd> to cycle layouts (custom layouts come after the built-in presets).</li>
-        <li>Download the theme <code>.mr</code> and drop it into <code>assets/themes/</code>, then press <kbd>F4</kbd> to cycle themes.</li>
+        <li>Download the <code>.layout</code> file and drop it into <code>assets/layouts/</code> in the game folder, then open the <b>STYLE</b> screen in the game (dash button or <kbd>Tab</kbd>) and click its card.</li>
+        <li>Optional: drop the <b>preview .png</b> (same name as the .layout) next to it - the STYLE screen shows it in the layout card instead of the schematic.</li>
+        <li>Download the theme <code>.mr</code> and drop it into <code>assets/themes/</code>, then pick it on the STYLE screen.</li>
       </ol>
-      <p>Drag a box to move it, drag the square handles to resize it, click the eye to hide it. Hold <kbd>Alt</kbd> while dragging for free movement (no 5&nbsp;px snapping); arrow keys nudge the selected element (<kbd>Shift</kbd> = 20&nbsp;px). Custom layouts build on the game's Default preset, so anything you leave untouched stays where the default dash puts it.</p>
+      <p>Drag a box to move it, drag the square handles to resize it, click the eye to hide it. Hold <kbd>Shift</kbd> and click to select several elements at once (drag or nudge them together). Elements snap to each other's edges and centres (magenta guides); hold <kbd>Alt</kbd> for free movement. Arrow keys nudge the selection (<kbd>Shift</kbd> = 20&nbsp;px), <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> undo and redo.</p>
+      <p>Pick a selected element and tick <b>Accent colour</b> to give it its own colour (the game draws the element in that colour instead of the theme foreground; a cluster's accent is handed down to its gauges). It is exported as <code>color &lt;id&gt; 0xRRGGBB</code>.</p>
       <p>Moving a cluster (dashed box) moves its gauges along with it; anything you position yourself stays put.</p>
     </div>
   </aside>
@@ -195,15 +217,25 @@ const ELEMENTS = [
 ];
 
 // --- state ------------------------------------------------------------------
-const state = {};   // id -> { rect: [x, y, w, h], hidden, moved }
+// v2: per element = { rect, hidden, moved, accent } (accent = '#RRGGBB' or
+// null), multi-selection (Shift+click) and undo/redo history.
+const state = {};   // id -> { rect: [x, y, w, h], hidden, moved, accent }
 const byId = {};
 for (const el of ELEMENTS) {
   byId[el.id] = el;
-  state[el.id] = { rect: el.rect.slice(), hidden: false, moved: false };
+  state[el.id] = { rect: el.rect.slice(), hidden: false, moved: false, accent: null };
 }
 
-let selected = null;
+let selection = [];
 const $ = (s) => document.querySelector(s);
+
+function isSelected(id) { return selection.includes(id); }
+function selectSingle(id) { selection = id ? [id] : []; }
+function toggleSelected(id) {
+  const i = selection.indexOf(id);
+  if (i >= 0) selection.splice(i, 1); else selection.push(id);
+}
+function primarySelected() { return selection.length ? selection[0] : null; }
 
 function childrenOf(id) { return ELEMENTS.filter(e => e.parent === id).map(e => e.id); }
 function effectiveHidden(id) {
@@ -216,7 +248,51 @@ function resetState() {
     state[el.id].rect = el.rect.slice();
     state[el.id].hidden = false;
     state[el.id].moved = false;
+    state[el.id].accent = null;
   }
+}
+
+// --- undo / redo (v2) ---------------------------------------------------------
+const history = [];
+let historyIndex = -1;
+
+function snapshot() {
+  return JSON.stringify({ state, selection });
+}
+function pushHistory() {
+  history.length = historyIndex + 1;
+  history.push(snapshot());
+  if (history.length > 200) history.shift();
+  historyIndex = history.length - 1;
+  updateHistoryButtons();
+}
+function restoreSnapshot(snap) {
+  const o = JSON.parse(snap);
+  for (const el of ELEMENTS) {
+    const s = o.state[el.id] || {};
+    state[el.id].rect = (s.rect || el.rect).slice();
+    state[el.id].hidden = !!s.hidden;
+    state[el.id].moved = !!s.moved;
+    state[el.id].accent = s.accent || null;
+  }
+  selection = Array.isArray(o.selection) ? o.selection.filter(id => byId[id]) : [];
+  render();
+}
+function undo() {
+  if (historyIndex <= 0) return;
+  historyIndex--;
+  restoreSnapshot(history[historyIndex]);
+  updateHistoryButtons();
+}
+function redo() {
+  if (historyIndex >= history.length - 1) return;
+  historyIndex++;
+  restoreSnapshot(history[historyIndex]);
+  updateHistoryButtons();
+}
+function updateHistoryButtons() {
+  $('#btnUndo').disabled = historyIndex <= 0;
+  $('#btnRedo').disabled = historyIndex >= history.length - 1;
 }
 
 // --- theme palettes (mirror the game's built-in themes) -----------------------
@@ -282,11 +358,13 @@ for (const el of ELEMENTS) {
   r.dataset.id = el.id;
   const eye = document.createElement('button'); eye.className = 'eye'; eye.type = 'button';
   eye.title = 'Show / hide this element';
+  const sw = document.createElement('span'); sw.className = 'sw';
+  sw.title = 'Accent colour';
   const dot = document.createElement('span'); dot.className = 'dot';
   dot.title = 'Moved from its default position';
   const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = el.lbl;
   const code = document.createElement('code'); code.textContent = el.id;
-  r.appendChild(eye); r.appendChild(dot); r.appendChild(lbl); r.appendChild(code);
+  r.appendChild(eye); r.appendChild(sw); r.appendChild(dot); r.appendChild(lbl); r.appendChild(code);
   listEl.appendChild(r);
   rows[el.id] = r;
 }
@@ -297,10 +375,19 @@ listEl.addEventListener('click', (e) => {
   const id = row.dataset.id;
   if (e.target.classList.contains('eye')) {
     state[id].hidden = !state[id].hidden;
+    pushHistory();
     render();
     return;
   }
-  selected = (selected === id) ? null : id;
+  if (e.shiftKey) {
+    toggleSelected(id);
+  }
+  else if (isSelected(id) && selection.length === 1) {
+    selectSingle(null);
+  }
+  else {
+    selectSingle(id);
+  }
   render();
 });
 
@@ -312,27 +399,100 @@ function render() {
     b.style.width = (s.rect[2] * 100) + '%';
     b.style.height = (s.rect[3] * 100) + '%';
     b.style.display = effectiveHidden(el.id) ? 'none' : '';
-    b.classList.toggle('selected', selected === el.id);
+
+    // Accent colour preview: tint the box border + text.
+    if (s.accent) {
+      b.style.borderColor = s.accent;
+      b.style.color = s.accent;
+    }
+    else {
+      b.style.borderColor = '';
+      b.style.color = '';
+    }
+
+    b.classList.toggle('selected', isSelected(el.id));
 
     const r = rows[el.id];
-    r.classList.toggle('sel', selected === el.id);
+    r.classList.toggle('sel', isSelected(el.id));
     r.classList.toggle('hidden', s.hidden);
     r.classList.toggle('moved', s.moved);
+    r.classList.toggle('accented', !!s.accent);
     r.querySelector('.eye').textContent = s.hidden ? '\u25CB' : '\u25C9';
+    r.querySelector('.sw').style.background = s.accent || 'transparent';
   }
 
+  renderSelectionPanel();
+
   const hint = $('#stagehint');
-  if (selected) {
-    const r = state[selected].rect;
-    hint.innerHTML = 'Selected <code>' + selected + '</code> &middot; <code>element '
-      + selected + ' ' + r.map(v => v.toFixed(4)).join(' ') + '</code>'
-      + (state[selected].moved ? ' (moved)' : ' (default position)');
-  } else {
+  const primary = primarySelected();
+  if (selection.length === 1 && primary) {
+    const r = state[primary].rect;
+    let txt = 'Selected <code>' + primary + '</code> &middot; <code>element '
+      + primary + ' ' + r.map(v => v.toFixed(4)).join(' ') + '</code>'
+      + (state[primary].moved ? ' (moved)' : ' (default position)');
+    if (state[primary].accent) {
+      txt += ' &middot; <code>color ' + primary + ' 0x'
+        + state[primary].accent.slice(1).toUpperCase() + '</code>';
+    }
+    hint.innerHTML = txt;
+  }
+  else if (selection.length > 1) {
+    hint.innerHTML = selection.length + ' elements selected';
+  }
+  else {
     hint.textContent = '1920 \u00D7 1080 design canvas \u00B7 exported rects are window fractions (x, y from the bottom-left).';
   }
   $('#listmeta').textContent = ELEMENTS.filter(e => state[e.id].hidden).length
     + ' hidden \u00B7 ' + ELEMENTS.filter(e => state[e.id].moved).length + ' moved';
 }
+
+function renderSelectionPanel() {
+  const primary = primarySelected();
+  $('#selname').textContent = selection.length === 0
+    ? 'none'
+    : (selection.length === 1 ? primary : selection.length + ' selected');
+
+  const on = $('#accentOn'), col = $('#accentColor');
+  on.disabled = selection.length === 0;
+  col.disabled = selection.length === 0;
+
+  if (primary && state[primary].accent) {
+    on.checked = true;
+    col.value = state[primary].accent;
+  }
+  else {
+    on.checked = false;
+  }
+}
+
+// --- accent colour panel (v2) ---------------------------------------------------
+$('#accentOn').addEventListener('change', () => {
+  const on = $('#accentOn').checked;
+  const color = $('#accentColor').value.toUpperCase();
+  for (const id of selection) state[id].accent = on ? color : null;
+  pushHistory();
+  render();
+});
+$('#accentColor').addEventListener('input', () => {
+  const color = $('#accentColor').value.toUpperCase();
+  for (const id of selection) if (state[id].accent) state[id].accent = color;
+  render();
+});
+$('#accentColor').addEventListener('change', pushHistory);
+
+$('#btnResetSel').addEventListener('click', () => {
+  for (const id of selection) {
+    const el = byId[id];
+    state[id].rect = el.rect.slice();
+    state[id].hidden = false;
+    state[id].moved = false;
+    state[id].accent = null;
+  }
+  pushHistory();
+  render();
+});
+$('#btnUndo').addEventListener('click', undo);
+$('#btnRedo').addEventListener('click', redo);
 
 // --- theme panel ---------------------------------------------------------------
 function applyThemePreview() {
@@ -374,6 +534,54 @@ presetSel.addEventListener('change', () => {
   applyThemePreview();
 });
 
+// --- smart snap guides (v2) -----------------------------------------------------
+const guideNodes = [];
+
+function clearGuides() {
+  for (const n of guideNodes) n.remove();
+  guideNodes.length = 0;
+}
+function drawGuides(list) {
+  clearGuides();
+  for (const g of list) {
+    const d = document.createElement('div');
+    d.className = 'guide ' + (g.dir === 'v' ? 'v' : 'h');
+    if (g.dir === 'v') d.style.left = (g.pos / W * 100) + '%';
+    else d.style.top = (g.pos / H * 100) + '%';
+    stage.appendChild(d);
+    guideNodes.push(d);
+  }
+}
+
+// All snap lines: the stage edges/centre plus every (visible) other
+// element's edges and centre lines.
+function collectSnapTargets(exclude) {
+  const v = [0, W / 2, W];
+  const h = [0, H / 2, H];
+  for (const el of ELEMENTS) {
+    if (exclude.has(el.id)) continue;
+    if (effectiveHidden(el.id)) continue;
+    const p = toPx(state[el.id].rect);
+    v.push(p.x, p.x + p.w / 2, p.x + p.w);
+    h.push(p.y, p.y + p.h / 2, p.y + p.h);
+  }
+  return { v, h };
+}
+
+// Closest snap of any candidate coordinate to any target within th px.
+function snapCandidate(candidates, targets, th) {
+  let best = null;
+  for (const c of candidates) {
+    for (const t of targets) {
+      const d = t - c;
+      if (Math.abs(d) <= th && (!best || Math.abs(d) < Math.abs(best.delta))) {
+        best = { delta: d, target: t };
+      }
+    }
+  }
+  return best;
+}
+
 // --- drag & resize (pointer events, works with mouse and touch) ---------------
 let drag = null;
 
@@ -387,23 +595,51 @@ function toFrac(p) {    // top-left px -> fractions
 stage.addEventListener('pointerdown', (e) => {
   const handleEl = e.target.closest('.handle');
   const box = e.target.closest('.box');
-  if (!box) { selected = null; render(); return; }
+  if (!box) { selectSingle(null); render(); return; }
 
   const id = box.dataset.id;
-  selected = id;
-  render();
+
+  // Shift+click toggles membership in the selection. Clicking an element
+  // that is not selected selects just it; clicking one inside the current
+  // multi-selection starts a group drag.
+  if (e.shiftKey) {
+    toggleSelected(id);
+    render();
+    return;
+  }
+  if (!isSelected(id)) {
+    selectSingle(id);
+    render();
+  }
 
   const sr = stage.getBoundingClientRect();
+  const ids = selection.slice();
+  const exclude = new Set();
+  for (const sid of ids) {
+    exclude.add(sid);
+    for (const c of childrenOf(sid)) exclude.add(c);
+  }
+
   drag = {
     id,
+    ids,
+    exclude,
     mode: handleEl ? 'resize' : 'move',
     handle: handleEl ? handleEl.dataset.h : null,
     px: e.clientX, py: e.clientY,
     sw: sr.width, sh: sr.height,
     startPx: toPx(state[id].rect),
-    kids: childrenOf(id).filter(c => !state[c].moved && !state[c].hidden)
-      .map(c => ({ id: c, px: toPx(state[c].rect) }))
+    starts: {},
+    kids: []
   };
+  for (const sid of ids) drag.starts[sid] = toPx(state[sid].rect);
+  for (const sid of ids) {
+    if (!byId[sid].block) continue;
+    for (const c of childrenOf(sid)) {
+      if (state[c].moved || state[c].hidden) continue;
+      drag.kids.push({ id: c, cluster: sid, px: toPx(state[c].rect) });
+    }
+  }
 
   window.addEventListener('pointermove', onDragMove);
   window.addEventListener('pointerup', onDragEnd, { once: true });
@@ -412,30 +648,70 @@ stage.addEventListener('pointerdown', (e) => {
 
 function onDragMove(e) {
   if (!drag) return;
+
   const free = e.altKey;
   const dx = (e.clientX - drag.px) * (W / drag.sw);
   const dy = (e.clientY - drag.py) * (H / drag.sh);
   const s = drag.startPx;
   let x = s.x, y = s.y, w = s.w, h = s.h;
+  const guidesToDraw = [];
+  const targets = free ? null : collectSnapTargets(drag.exclude);
 
   if (drag.mode === 'move') {
     x += dx; y += dy;
-    if (!free) { x = Math.round(x / SNAP_PX) * SNAP_PX; y = Math.round(y / SNAP_PX) * SNAP_PX; }
+
+    if (!free) {
+      // Smart guides first (other elements' edges/centres + the stage),
+      // falling back to the 5 px grid on the other axis.
+      const gx = snapCandidate([x, x + w / 2, x + w], targets.v, 7);
+      const gy = snapCandidate([y, y + h / 2, y + h], targets.h, 7);
+      if (gx) { x += gx.delta; guidesToDraw.push({ dir: 'v', pos: gx.target }); }
+      else x = Math.round(x / SNAP_PX) * SNAP_PX;
+      if (gy) { y += gy.delta; guidesToDraw.push({ dir: 'h', pos: gy.target }); }
+      else y = Math.round(y / SNAP_PX) * SNAP_PX;
+    }
+
     x = Math.max(0, Math.min(W - w, x));
     y = Math.max(0, Math.min(H - h, y));
+
+    // Move every selected element by the same amount.
+    const mx = x - s.x, my = y - s.y;
+    for (const sid of drag.ids) {
+      const st = drag.starts[sid];
+      const nx = Math.max(0, Math.min(W - st.w, st.x + mx));
+      const ny = Math.max(0, Math.min(H - st.h, st.y + my));
+      state[sid].rect = toFrac({ x: nx, y: ny, w: st.w, h: st.h });
+      state[sid].moved = true;
+    }
   } else {
     const hd = drag.handle;
     if (hd.includes('w')) { x += dx; w -= dx; }
-    if (hd.includes('e')) { w += dx; }
+    if (hd.includes('e')) w += dx;
     if (hd.includes('n')) { y += dy; h -= dy; }
-    if (hd.includes('s')) { h += dy; }
+    if (hd.includes('s')) h += dy;
 
     if (!free) {
       let l = x, t = y, r = x + w, b = y + h;
-      if (hd.includes('w')) l = Math.round(l / SNAP_PX) * SNAP_PX;
-      if (hd.includes('e')) r = Math.round(r / SNAP_PX) * SNAP_PX;
-      if (hd.includes('n')) t = Math.round(t / SNAP_PX) * SNAP_PX;
-      if (hd.includes('s')) b = Math.round(b / SNAP_PX) * SNAP_PX;
+      if (hd.includes('w')) {
+        const g = snapCandidate([l], targets.v, 7);
+        if (g) { l += g.delta; guidesToDraw.push({ dir: 'v', pos: g.target }); }
+        else l = Math.round(l / SNAP_PX) * SNAP_PX;
+      }
+      if (hd.includes('e')) {
+        const g = snapCandidate([r], targets.v, 7);
+        if (g) { r += g.delta; guidesToDraw.push({ dir: 'v', pos: g.target }); }
+        else r = Math.round(r / SNAP_PX) * SNAP_PX;
+      }
+      if (hd.includes('n')) {
+        const g = snapCandidate([t], targets.h, 7);
+        if (g) { t += g.delta; guidesToDraw.push({ dir: 'h', pos: g.target }); }
+        else t = Math.round(t / SNAP_PX) * SNAP_PX;
+      }
+      if (hd.includes('s')) {
+        const g = snapCandidate([b], targets.h, 7);
+        if (g) { b += g.delta; guidesToDraw.push({ dir: 'h', pos: g.target }); }
+        else b = Math.round(b / SNAP_PX) * SNAP_PX;
+      }
       x = l; y = t; w = r - l; h = b - t;
     }
 
@@ -448,32 +724,52 @@ function onDragMove(e) {
     if (y + h > H) h = H - y;
     if (w < MIN_PX) w = MIN_PX;
     if (h < MIN_PX) h = MIN_PX;
+
+    state[drag.id].rect = toFrac({ x, y, w, h });
+    state[drag.id].moved = true;
   }
 
-  state[drag.id].rect = toFrac({ x, y, w, h });
-  state[drag.id].moved = true;
-
-  // gauges inside a cluster follow the cluster (proportionally) unless the
-  // gauge was positioned on its own
+  // Gauges inside a moved/resized cluster follow it proportionally (unless
+  // the gauge was positioned on its own).
   for (const k of drag.kids) {
-    const relX = (k.px.x - s.x) / s.w, relY = (k.px.y - s.y) / s.h;
-    const relW = k.px.w / s.w, relH = k.px.h / s.h;
+    const st = drag.starts[k.cluster];
+    const cur = toPx(state[k.cluster].rect);
+    const relX = (k.px.x - st.x) / st.w, relY = (k.px.y - st.y) / st.h;
+    const relW = k.px.w / st.w, relH = k.px.h / st.h;
     state[k.id].rect = toFrac({
-      x: x + relX * w, y: y + relY * h, w: relW * w, h: relH * h
+      x: cur.x + relX * cur.w, y: cur.y + relY * cur.h,
+      w: relW * cur.w, h: relH * cur.h
     });
   }
 
+  drawGuides(guidesToDraw);
   render();
 }
 
 function onDragEnd() {
   drag = null;
+  clearGuides();
   window.removeEventListener('pointermove', onDragMove);
+  pushHistory();
+  render();
 }
 
-// Arrow keys nudge the selected element (Shift = 20 px steps).
+// Keyboard: Ctrl+Z / Ctrl+Y undo-redo; arrow keys nudge the selection.
 window.addEventListener('keydown', (e) => {
-  if (!selected || drag) return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key === 'z' || e.key === 'Z') {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+      return;
+    }
+    if (e.key === 'y' || e.key === 'Y') {
+      e.preventDefault();
+      redo();
+      return;
+    }
+  }
+
+  if (!selection.length || drag) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
   const step = e.shiftKey ? 20 : SNAP_PX;
@@ -485,19 +781,32 @@ window.addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 
-  const id = selected;
-  const s = toPx(state[id].rect);
-  const nx = Math.max(0, Math.min(W - s.w, s.x + dx));
-  const ny = Math.max(0, Math.min(H - s.h, s.y + dy));
-  const ddx = nx - s.x, ddy = ny - s.y;
+  const ids = selection.slice();
+  const starts = {};
+  for (const id of ids) starts[id] = toPx(state[id].rect);
 
-  state[id].rect = toFrac({ x: nx, y: ny, w: s.w, h: s.h });
-  state[id].moved = true;
-  for (const c of childrenOf(id)) {
-    if (state[c].moved || state[c].hidden) continue;
-    const cs = toPx(state[c].rect);
-    state[c].rect = toFrac({ x: cs.x + ddx, y: cs.y + ddy, w: cs.w, h: cs.h });
+  const p = starts[ids[0]];
+  const nx = Math.max(0, Math.min(W - p.w, p.x + dx));
+  const ny = Math.max(0, Math.min(H - p.h, p.y + dy));
+  const ddx = nx - p.x, ddy = ny - p.y;
+
+  for (const id of ids) {
+    const st = starts[id];
+    state[id].rect = toFrac({
+      x: Math.max(0, Math.min(W - st.w, st.x + ddx)),
+      y: Math.max(0, Math.min(H - st.h, st.y + ddy)),
+      w: st.w, h: st.h
+    });
+    state[id].moved = true;
+
+    // Children of a moved cluster follow it.
+    for (const c of childrenOf(id)) {
+      if (state[c].moved || state[c].hidden) continue;
+      const cs = toPx(state[c].rect);
+      state[c].rect = toFrac({ x: cs.x + ddx, y: cs.y + ddy, w: cs.w, h: cs.h });
+    }
   }
+  pushHistory();
   render();
 });
 
@@ -514,10 +823,12 @@ function sanitizeName(s, fallback) {
 
 function layoutFileName() { return sanitizeName(layoutNameInput.value, 'my_layout') + '.layout'; }
 function themeFileName() { return sanitizeName(themeNameInput.value, 'my_theme') + '.mr'; }
+function thumbFileName() { return sanitizeName(layoutNameInput.value, 'my_layout') + '.png'; }
 
 function refreshFileNames() {
   $('#layoutFileName').textContent = layoutFileName();
   $('#themeFileName').textContent = themeFileName();
+  $('#thumbFileName').textContent = thumbFileName();
 }
 layoutNameInput.addEventListener('input', refreshFileNames);
 themeNameInput.addEventListener('input', refreshFileNames);
@@ -527,9 +838,10 @@ function buildLayoutFile() {
   const lines = [];
   lines.push('# ES2D Turbo Version layout - ' + name);
   lines.push('# Made with ES2D Turbo Designer.');
-  lines.push('# Drop into assets/layouts/ and press [F5] in the game.');
+  lines.push('# Drop into assets/layouts/ and pick it on the STYLE screen in the game.');
   lines.push('#   element <id> <x> <y> <w> <h>   window fractions, origin bottom-left');
   lines.push('#   hide <id>');
+  lines.push('#   color <id> 0xRRGGBB            accent colour for the element');
   lines.push('# Anything not listed stays where the game default preset puts it.');
   lines.push('');
 
@@ -545,6 +857,14 @@ function buildLayoutFile() {
     for (const el of movedList) {
       const r = state[el.id].rect;
       lines.push('element ' + el.id + ' ' + r.map(v => v.toFixed(4)).join(' '));
+    }
+    lines.push('');
+  }
+  const colorList = ELEMENTS.filter(e => state[e.id].accent);
+  if (colorList.length) {
+    lines.push('# accent colours');
+    for (const el of colorList) {
+      lines.push('color ' + el.id + ' 0x' + state[el.id].accent.slice(1).toUpperCase());
     }
     lines.push('');
   }
@@ -568,7 +888,8 @@ $('#btnLayout').addEventListener('click', () => {
 
 $('#btnReset').addEventListener('click', () => {
   resetState();
-  selected = null;
+  selection = [];
+  pushHistory();
   render();
 });
 
@@ -615,6 +936,12 @@ function applyLayoutText(text) {
       if (nums.some(isNaN)) continue;
       state[el.id].rect = nums;
       state[el.id].moved = true;
+    } else if (t[0] === 'color' && t.length >= 3) {
+      const el = byId[t[1]];
+      if (!el) continue;
+      const hex = t[2].replace(/^0x/i, '').replace(/[^0-9a-fA-F]/g, '');
+      if (hex.length !== 6) continue;
+      state[el.id].accent = '#' + hex.toUpperCase();
     } else if ((t[0] === 'hide' || t[0] === 'show') && t.length >= 2) {
       const el = byId[t[1]];
       if (!el) continue;
@@ -627,7 +954,8 @@ function applyLayoutText(text) {
       reflowChildren(el.id, el.rect, state[el.id].rect);
     }
   }
-  selected = null;
+  selection = [];
+  pushHistory();
   render();
 }
 
@@ -676,10 +1004,71 @@ $('#btnTheme').addEventListener('click', () => {
   download(themeFileName(), buildThemeFile());
 });
 
+// --- preview .png (v2) -----------------------------------------------------------
+// Draws the current layout as a 960x540 PNG. Dropped next to the .layout
+// (same name) the game's STYLE screen shows it in the layout card instead
+// of the schematic preview.
+function exportThumbnail() {
+  const cw = 960, ch = 540;
+  const canvas = document.createElement('canvas');
+  canvas.width = cw; canvas.height = ch;
+  const g = canvas.getContext('2d');
+
+  g.fillStyle = theme.background;
+  g.fillRect(0, 0, cw, ch);
+
+  for (const el of ELEMENTS) {
+    if (effectiveHidden(el.id)) continue;
+    const s = state[el.id];
+    const r = s.rect;
+    const x = r[0] * cw;
+    const y = (1 - r[1] - r[3]) * ch;
+    const w = r[2] * cw;
+    const h = r[3] * ch;
+    const col = s.accent || theme.foreground;
+
+    g.save();
+    g.globalAlpha = el.block ? 0.10 : 0.07;
+    g.fillStyle = col;
+    g.fillRect(x, y, w, h);
+    g.globalAlpha = 0.85;
+    g.strokeStyle = col;
+    g.lineWidth = el.block ? 1.5 : 1;
+    if (el.block) g.setLineDash([5, 3]);
+    g.strokeRect(x + 0.5, y + 0.5, Math.max(1, w - 1), Math.max(1, h - 1));
+    g.restore();
+
+    if (w > 30) {
+      const fs = Math.max(7, Math.min(14, h * 0.22));
+      g.save();
+      g.fillStyle = col;
+      g.globalAlpha = 0.9;
+      g.font = '700 ' + fs.toFixed(1) + 'px system-ui, sans-serif';
+      g.textBaseline = 'top';
+      g.fillText(el.lbl.toUpperCase(), x + 4, y + 3, Math.max(10, w - 8));
+      g.restore();
+    }
+  }
+
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = thumbFileName();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, 'image/png');
+}
+
+$('#btnThumb').addEventListener('click', exportThumbnail);
+
 // --- go -------------------------------------------------------------------------
 refreshFileNames();
 applyThemePreview();
 render();
+pushHistory();
 </script>
 </body>
 </html>

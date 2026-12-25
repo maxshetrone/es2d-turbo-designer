@@ -1,12 +1,13 @@
 # ES2D Turbo Designer
 
-A single-page, fully offline designer for **Engine Simulator — ES2D Turbo Version** (v1.6.0+).
-It builds two kinds of files that the game picks up automatically:
+A single-page, fully offline designer for **Engine Simulator — ES2D Turbo Version** (v1.7.0+).
+It builds files that the game picks up automatically:
 
 | File | Drop it in | In the game |
 |---|---|---|
-| `<name>.layout` | `assets/layouts/` | Press **F5** to cycle layouts — custom layouts come after the built-in presets |
-| `<name>.mr` (theme) | `assets/themes/` | Press **F4** to cycle themes |
+| `<name>.layout` | `assets/layouts/` | Open the **STYLE** screen (dash button or `[Tab]`) and click its card |
+| `<name>.png` (optional preview) | `assets/layouts/` next to the `.layout` | Shown as the layout's thumbnail on the STYLE screen |
+| `<name>.mr` (theme) | `assets/themes/` | Pick it on the STYLE screen |
 
 Open [`index.html`](index.html) in any modern browser (or use the GitHub Pages link
 if enabled for this repo). Everything runs locally in the page — no install, no
@@ -21,8 +22,19 @@ network requests, no data leaves your machine.
   volumetric efficiency, EGT, backpressure, nitrous, the six performance gauges,
   the load-sim elements and the six mixer gauges).
 - **Drag** a box to move it, **drag the square handles** to resize it, **click the
-  eye** in the sidebar to hide/show an element. Hold **Alt** to disable the 5 px
-  snap; the **arrow keys** nudge the selected element (Shift = 20 px steps).
+  eye** in the sidebar to hide/show an element. Hold **Alt** to disable snapping;
+  the **arrow keys** nudge the selection (Shift = 20 px steps).
+- **Smart snap guides (v2)** — while dragging, edges and centres snap to the
+  other elements' edges/centres and to the stage edges/centre (magenta guide
+  lines); otherwise the 5 px grid applies.
+- **Multi-select (v2)** — `Shift`+click adds/removes elements; drag or nudge
+  them together.
+- **Undo / redo (v2)** — `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`), also buttons.
+- **Accent colours (v2)** — select an element and tick **Accent colour** to
+  give it its own colour (`color <id> 0xRRGGBB` in the file; a cluster's
+  accent is inherited by its gauges in the game).
+- **Reset selected (v2)** — put the selected element(s) back to their default
+  rect/visibility/accent.
 - Moving a cluster (dashed box) carries its gauges along proportionally; any
   gauge you position yourself stays where you put it.
 - **Download `*.layout`** writes a plain-text layout file:
@@ -32,13 +44,17 @@ network requests, no data leaves your machine.
 hide mixer_cluster
 hide perf_cluster
 element ignition 0.0 0.4444 0.3333 0.3333
+color tach 0xFF6600
 ```
 
   - `element <id> <x> <y> <w> <h>` — rect as fractions of the window,
     origin **bottom-left** (x right, y up)
   - `hide <id>` / `show <id>`
+  - `color <id> 0xRRGGBB` — accent colour for the element
   - Custom layouts build on the game's Default preset: anything you don't
     mention stays where the default dash puts it.
+- **Download preview `*.png` (v2)** — renders the current layout as a 960×540
+  thumbnail for the STYLE screen (drop it next to the `.layout`, same name).
 - **Import .layout** loads an existing file back into the designer.
 
 ### Element ids
